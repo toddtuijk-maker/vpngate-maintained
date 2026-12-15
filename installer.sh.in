@@ -14,8 +14,14 @@ if [[ "$cmd" == custom ]]; then
 fi
 case "$cmd" in
  install|help|-h|--help|status)
-   printf '%s\n' 'VPN Gate 日韩网关' \
-     '  零号协议（@linghaoxieyi）基于 erick-hj010/vpngate-auto-sub 二次开发' \
+   channel=https://www.youtube.com/@linghaoxieyi
+   echo 'VPN Gate 日韩网关'
+   if [[ -t 1 && ( -n "${WT_SESSION:-}" || "${TERM_PROGRAM:-}" =~ ^(iTerm.app|WezTerm|vscode)$ || "${TERM:-}" == xterm-kitty ) ]];then
+     printf '  \033]8;;%s\033\\零号协议\033]8;;\033\\ · YouTube\n' "$channel"
+   else
+     printf '  零号协议 · YouTube  %s\n' "$channel"
+   fi
+   printf '%s\n' '  基于 erick-hj010/vpngate-auto-sub 二次开发' \
      '  选机参考 · VPS 优惠雷达  https://vps.linghaolab.com/' ''
    ;;
 esac

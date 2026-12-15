@@ -2,7 +2,7 @@
 
 在 Linux VPS 上搭建日韩网关，用 v2rayN、Clash 或小火箭订阅。网关会自动检测线路，掉线时尝试切换备用。
 
-基于 [erick-hj010/vpngate-auto-sub](https://github.com/erick-hj010/vpngate-auto-sub) 二次开发。[查看本版改进](#和原项目相比改了什么)
+由 [零号协议](https://www.youtube.com/@linghaoxieyi) 基于 [erick-hj010/vpngate-auto-sub](https://github.com/erick-hj010/vpngate-auto-sub) 二次开发。[查看本版改进](#和原项目相比改了什么)
 
 ## 安装方式二选一
 
@@ -79,4 +79,4 @@ bash /opt/vpngate-gw/vpngate.sh verify
 
 ---
 
-感谢原项目作者 erick-hj010 和 VPN Gate 志愿者。零号协议（`@linghaoxieyi`）在此基础上继续开发，保留原作者的版权声明与 [MIT 许可证](LICENSE)。
+感谢原项目作者 erick-hj010 和 VPN Gate 志愿者。本版保留原作者的版权声明与 [MIT 许可证](LICENSE)。

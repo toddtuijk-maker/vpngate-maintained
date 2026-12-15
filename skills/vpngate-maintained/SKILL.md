@@ -16,8 +16,8 @@ description: 在用户指定并授权管理的 Linux VPS 上预检、安装或�
 以 root 身份在目标 VPS 上运行以下命令，保留临时目录路径。下载或校验失败就停止，禁止运行校验失败的文件。预检需要 Python 3、iproute 和基础 GNU 工具。若缺少依赖，先说明需要安装哪些包。
 
 ```bash
-url=https://github.com/toddtuijk-maker/vpngate-maintained/releases/download/v2026.12.15.2
-sha=0866b30f7459f5d8454de118ed727dfa665632235b73138a36aee4546f9c56cc
+url=https://github.com/toddtuijk-maker/vpngate-maintained/releases/download/v2026.12.15.3
+sha=756cf3d161c0c08dd50a389bf38bbcc40b57fb8f0a204d7bc7329b194b8f4508
 dir=$(mktemp -d /var/tmp/vpngate-ai.XXXXXXXXXX) &&
 cd "$dir" && pwd &&
 curl -qfsSL --proto '=https' --proto-redir '=https' --retry 3 -o vpngate.sh "$url/vpngate.sh" &&
@@ -25,7 +25,7 @@ echo "$sha  vpngate.sh" | sha256sum -c - &&
 VG_PLAN=preview bash vpngate.sh check auto
 ```
 
-默认公网 IPv4、自动端口和公信证书。若只允许部分端口，在预检和安装两次命令中都指定同一个 `VG_PORTS` 清单。已有网站占用 80 时不要停站。域名、自签、复用站点或 NAT 场景，按[同版进阶指南](https://github.com/toddtuijk-maker/vpngate-maintained/blob/v2026.12.15.2/ADVANCED.md)选参数。只要求预检时到此为止。
+默认公网 IPv4、自动端口和公信证书。若只允许部分端口，在预检和安装两次命令中都指定同一个 `VG_PORTS` 清单。已有网站占用 80 时不要停站。域名、自签、复用站点或 NAT 场景，按[同版进阶指南](https://github.com/toddtuijk-maker/vpngate-maintained/blob/v2026.12.15.3/ADVANCED.md)选参数。只要求预检时到此为止。
 
 ## 确认后安装
 
