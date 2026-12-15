@@ -8,6 +8,17 @@
 
 基于 [erick-hj010/vpngate-auto-sub](https://github.com/erick-hj010/vpngate-auto-sub/tree/f030e459ca263a90eaf7a7e1e6778c79a80c4473) 修改，保留原项目 MIT 许可。这里的安装器、故障检测与端口规则仅适用于本版本。
 
+## 快速下载
+
+[下载部署包](https://github.com/toddtuijk-maker/vpngate-maintained/releases/latest/download/VPNGate-deploy.zip) · [单文件安装脚本](https://github.com/toddtuijk-maker/vpngate-maintained/releases/latest/download/vpngate.sh) · [SHA-256 校验文件](https://github.com/toddtuijk-maker/vpngate-maintained/releases/latest/download/SHA256SUMS) · [所有版本](https://github.com/toddtuijk-maker/vpngate-maintained/releases)
+
+也可以在 Linux 服务器的空目录中执行以下命令，下载并校验 v2026.12.15。需要 curl 和 sha256sum。确认脚本内容后再用 root 运行下一节的安装命令。
+
+```bash
+curl -fL --retry 3 -o vpngate.sh https://github.com/toddtuijk-maker/vpngate-maintained/releases/download/v2026.12.15/vpngate.sh &&
+echo '306598b96a341e1c7a2c262e2510ad485499c6135f8045a0b7c735f1e87972f9  vpngate.sh' | sha256sum -c -
+```
+
 ## 一分钟看懂部署
 
 准备带 systemd 的 Linux、可访问的公网 IPv4 和 root 终端。推荐 Debian 13、2 GB 内存及 1 GB 以上剩余空间。把 **vpngate.sh** 上传到一个空目录，保留 LF 换行，进入该目录运行以下命令。
