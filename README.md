@@ -8,7 +8,12 @@
 
 ## 安装方式二选一
 
-准备一台带公网 IPv4 和 systemd 的 Linux VPS。推荐 Debian 13、2 GB 内存、1 GB 可用空间。默认无需域名，需要公网 TCP 80 签发和续签证书。选机可参考 [VPS 优惠雷达](https://vps.linghaolab.com/)。
+- **安装条件**　Linux（x86_64 或 ARM64）、systemd、root 权限、公网 IPv4，`/opt` 所在分区至少空余 300 MiB。默认无需域名，公信证书需开放 TCP 80。
+- **低配试用**　建议从 1 核、1 GB 内存起步。测试进程限用 512 MiB 时通过了预检和本机连通测试，未验证 512 MiB 整机长期运行。
+- **推荐配置**　1 核、2 GB 内存、至少 1 GB 可用空间，给节点筛选和系统更新留出余量。选机可参考 [VPS 优惠雷达](https://vps.linghaolab.com/)。
+
+**已部署运行**　Debian 13（x86_64，推荐）。<br>
+**容器预检**　Debian 12、Ubuntu 22.04 / 24.04 / 26.04、Rocky Linux 9、AlmaLinux 9、Fedora 43。其他发行版与 ARM64 见[兼容性记录](TESTING.md#兼容性范围)。
 
 ### 方式一　自己装，复制一条命令
 

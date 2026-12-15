@@ -15,31 +15,53 @@ fi
 case "$cmd" in
  install|help|-h|--help|status)
    channel=https://www.youtube.com/@linghaoxieyi
-   heading='' accent='' link='' reset='' top='' row='  ' bottom='  ' play=''
+   radar=https://vps.linghaolab.com/
+   upstream=erick-hj010/vpngate-auto-sub
+   author=零号协议
+   if [[ -t 1 && ( -n "${WT_SESSION:-}" || "${TERM_PROGRAM:-}" =~ ^(iTerm.app|WezTerm|vscode)$ || "${TERM:-}" == xterm-kitty ) ]];then
+     printf -v author '\033]8;;%s\033\\零号协议\033]8;;\033\\' "$channel"
+   fi
    if [[ "$cmd" == install && -t 1 && -n "${TERM:-}" && "$TERM" != dumb && -z "${NO_COLOR:-}" ]];then
      reset=$'\033[0m'
-     heading=$'\033[1;36m' accent=$'\033[1;33m' link=$'\033[36m'
-     rail=$'\033[1;34m' badge=$'\033[1;37;44m'
+     heading=$'\033[1;36m' name=$'\033[1;33m' link=$'\033[96m' line=$'\033[94m'
+     video=$'\033[1;37;41m' code=$'\033[1;37;44m' scan=$'\033[30;46m'
+     light=no
+     case "${COLORFGBG:-}" in *';7'|*';15') light=yes ;; esac
      if [[ "$TERM" == *256color* || "${COLORTERM:-}" == truecolor ]];then
-       heading=$'\033[1;38;5;159m' accent=$'\033[1;38;5;222m' link=$'\033[38;5;117m'
-       rail=$'\033[38;5;75m' badge=$'\033[1;97;48;5;25m'
+       video=$'\033[1;97;48;5;160m' code=$'\033[1;97;48;5;25m' scan=$'\033[1;97;48;5;30m'
+       if [[ "$light" == yes ]];then
+         heading=$'\033[1;38;5;24m' name=$'\033[1;38;5;17m' link=$'\033[38;5;25m' line=$'\033[38;5;67m'
+       else
+         heading=$'\033[1;38;5;159m' name=$'\033[1;38;5;222m' link=$'\033[38;5;117m' line=$'\033[38;5;75m'
+       fi
+     elif [[ "$light" == yes ]];then
+       heading=$'\033[34m' name=$'\033[1m' link=$'\033[34m' line=$'\033[34m'
      fi
-     # Use darker accents when the terminal reports a light background.
-     case "${COLORFGBG:-}" in
-       *';7'|*';15') heading=$'\033[34m' accent=$'\033[35m' link=$'\033[34m' rail=$'\033[34m' ;;
-     esac
-     top="${rail}╭─${reset} " row="${rail}│${reset}  " bottom="${rail}╰─${reset} "
-     play="${badge} ▶ ${reset} "
-   fi
-   printf '%s%sVPN Gate 日韩网关%s\n' "$top" "$heading" "$reset"
-   printf '%s%s' "$row" "$play"
-   if [[ -t 1 && ( -n "${WT_SESSION:-}" || "${TERM_PROGRAM:-}" =~ ^(iTerm.app|WezTerm|vscode)$ || "${TERM:-}" == xterm-kitty ) ]];then
-     printf '%s\033]8;;%s\033\\零号协议\033]8;;\033\\%s · YouTube\n' "$accent" "$channel" "$reset"
+     # Keep each URL intact on narrow terminals.
+     columns=${COLUMNS:-}
+     if [[ ! "$columns" =~ ^[1-9][0-9]{0,3}$ ]];then
+       columns=$(stty size 2>/dev/null </dev/tty) || columns=0
+       columns=${columns##* }
+     fi
+     if [[ "$columns" =~ ^[1-9][0-9]{0,3}$ && "$columns" -lt 68 ]];then
+       rule='' sep=$'\n  '
+     else
+       rule="  ${line}───────────────────────────────  ${reset}JP · KR"
+       sep="${line}│${reset}  "
+     fi
+     printf ' %s▂%s▄%s▆  VPN Gate 日韩网关%s%s\n\n' "$line" "$link" "$heading" "$reset" "$rule"
+     printf ' %s ▶ %s  %s%s%s      %s%s%s%s\n' "$video" "$reset" "$name" "$author" "$reset" "$sep" "$link" "$channel" "$reset"
+     printf ' %s</>%s  %s项目出处%s      %s基于 %s%s%s 二次开发\n' "$code" "$reset" "$name" "$reset" "$sep" "$link" "$upstream" "$reset"
+     printf ' %s ◎ %s  %sVPS 优惠雷达%s  %s%s%s%s\n\n' "$scan" "$reset" "$name" "$reset" "$sep" "$link" "$radar" "$reset"
    else
-     printf '%s零号协议%s · YouTube  %s%s%s\n' "$accent" "$reset" "$link" "$channel" "$reset"
+     echo 'VPN Gate 日韩网关'
+     if [[ "$author" == 零号协议 ]];then
+       printf '  零号协议 · YouTube  %s\n' "$channel"
+     else
+       printf '  %s · YouTube\n' "$author"
+     fi
+     printf '  基于 %s 二次开发\n  选机参考 · VPS 优惠雷达  %s\n\n' "$upstream" "$radar"
    fi
-   printf '%s基于 %serick-hj010/vpngate-auto-sub%s 二次开发\n' "$row" "$link" "$reset"
-   printf '%s选机参考 · %sVPS 优惠雷达%s  %shttps://vps.linghaolab.com/%s\n\n' "$bottom" "$accent" "$reset" "$link" "$reset"
    ;;
 esac
 base=/opt/vpngate-gw

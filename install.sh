@@ -16,8 +16,8 @@ fi
 for tool in curl mktemp sha256sum; do
   command -v "$tool" >/dev/null || fail "需要先安装 $tool。"
 done
-url=https://github.com/toddtuijk-maker/vpngate-maintained/releases/download/v2026.12.15.4
-sha=f8662fd2959cb9e35b845b29166c90daa619c6617bf19b296afe3ac19603f061
+url=https://github.com/toddtuijk-maker/vpngate-maintained/releases/download/v2026.12.15.5
+sha=285abc0c4341042a087e7ab4ed05a5d47e30d83520096c7988afd59e486b45f7
 dir=$(mktemp -d /var/tmp/vpngate-start.XXXXXXXXXX)
 trap 'rm -f -- "$dir/vpngate.sh"; rmdir -- "$dir"' EXIT
 printf '%s\n' '正在下载并校验 VPN Gate 日韩网关…'
