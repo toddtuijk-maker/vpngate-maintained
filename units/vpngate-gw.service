@@ -1,0 +1,35 @@
+[Unit]
+Description=VPN Gate JP/KR authenticated Shadowsocks gateway
+After=network-online.target
+Wants=network-online.target
+ConditionPathExists=/var/lib/vpngate-gw/config.yaml
+
+[Service]
+Type=simple
+WorkingDirectory=/var/lib/vpngate-gw
+User=vpngate
+Group=vpngate
+UMask=0077
+ExecStartPre=/opt/vpngate-gw/mihomo -t -d /var/lib/vpngate-gw -f /var/lib/vpngate-gw/config.yaml
+ExecStart=/opt/vpngate-gw/mihomo -d /var/lib/vpngate-gw -f /var/lib/vpngate-gw/config.yaml
+ExecReload=/bin/kill -HUP $MAINPID
+Restart=on-failure
+RestartSec=5s
+Environment=GOMAXPROCS=1
+MemoryMax=600M
+TasksMax=128
+LimitNOFILE=32768
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectHome=yes
+ProtectSystem=strict
+ReadWritePaths=/var/lib/vpngate-gw
+NoNewPrivileges=yes
+ProtectKernelTunables=yes
+ProtectControlGroups=yes
+AmbientCapabilities=CAP_NET_BIND_SERVICE
+CapabilityBoundingSet=CAP_NET_BIND_SERVICE
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX AF_NETLINK
+
+[Install]
+WantedBy=multi-user.target

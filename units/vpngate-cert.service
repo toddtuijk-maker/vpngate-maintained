@@ -1,0 +1,6 @@
+[Unit]
+Description=Renew subscription TLS certificate
+After=network-online.target
+[Service]
+Type=oneshot
+ExecStart=/opt/vpngate-sub/acme/bin/certbot renew -q --non-interactive --cert-name vpngate-sub --no-random-sleep-on-renew --deploy-hook "/usr/bin/systemctl restart vpngate-sub.service"

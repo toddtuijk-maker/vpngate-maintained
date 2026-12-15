@@ -1,0 +1,28 @@
+[Unit]
+Description=Update VPN Gate JP and KR gateway pools
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+User=vpngate
+Group=vpngate
+WorkingDirectory=/var/lib/vpngate-gw
+UMask=0077
+ExecStart=/usr/bin/python3 -B /opt/vpngate-gw/scripts/harvest.py --dir /var/lib/vpngate-gw --country JP,KR --public-host @PUBLIC_IP@ --mihomo /opt/vpngate-gw/mihomo --ss-port 443 --pin-ports 2053,2054 --no-ur --no-restart --test-timeout 13 --concurrency 4
+TimeoutStartSec=20min
+Environment=GOMAXPROCS=1
+Environment=VPNGATE_PUBLIC_HOST=@PUBLIC_IP@
+Nice=10
+CPUQuota=75%
+MemoryMax=650M
+TasksMax=128
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectHome=yes
+NoNewPrivileges=yes
+ProtectSystem=strict
+ReadWritePaths=/var/lib/vpngate-gw
+CapabilityBoundingSet=
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX AF_NETLINK
+

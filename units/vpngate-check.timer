@@ -1,0 +1,9 @@
+[Unit]
+Description=Schedule adaptive gateway probes
+[Timer]
+OnBootSec=35s
+OnUnitInactiveSec=30s
+AccuracySec=2s
+Unit=vpngate-pulse.service
+[Install]
+WantedBy=timers.target

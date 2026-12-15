@@ -1,0 +1,30 @@
+[Unit]
+Description=Private HTTPS subscription for VPN Gate gateway
+Wants=network-online.target
+After=network-online.target
+[Service]
+DynamicUser=yes
+Environment=VPNGATE_PUBLIC_HOST=@SUB_HOST@
+LoadCredential=peer:/opt/vpngate-sub/peer
+LoadCredential=extra:/var/lib/vpngate-gw/extra.json
+LoadCredential=excluded:/opt/vpngate-sub/excluded
+LoadCredential=cert:/etc/letsencrypt/live/vpngate-sub/fullchain.pem
+LoadCredential=key:/etc/letsencrypt/live/vpngate-sub/privkey.pem
+LoadCredential=token:/opt/vpngate-sub/token
+LoadCredential=auto:/var/lib/vpngate-gw/sspass.txt
+LoadCredential=jp:/var/lib/vpngate-gw/sspass-pinned.txt
+LoadCredential=kr:/var/lib/vpngate-gw/sspass-pinned-kr.txt
+ExecStart=/usr/bin/python3 -B /opt/vpngate-sub/serve.py
+Restart=on-failure
+RestartSec=5s
+ProtectSystem=strict
+ProtectHome=yes
+PrivateDevices=yes
+NoNewPrivileges=yes
+CapabilityBoundingSet=
+RestrictAddressFamilies=AF_INET AF_UNIX
+MemoryMax=96M
+CPUQuota=30%
+LimitNOFILE=512
+[Install]
+WantedBy=multi-user.target

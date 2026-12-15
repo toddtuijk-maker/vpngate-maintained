@@ -1,0 +1,20 @@
+[Unit]
+Description=Optional gateway health notification
+After=network-online.target
+ConditionFileNotEmpty=/opt/vpngate-sub/webhook.json
+[Service]
+Type=oneshot
+DynamicUser=yes
+StateDirectory=vpngate-notify
+StateDirectoryMode=0700
+LoadCredential=webhook:/opt/vpngate-sub/webhook.json
+LoadCredential=excluded:/opt/vpngate-sub/excluded
+UMask=0077
+ExecStart=/usr/bin/python3 -I -B /opt/vpngate-gw/scripts/monitor.py notify
+TimeoutStartSec=25
+NoNewPrivileges=yes
+PrivateTmp=yes
+ProtectHome=yes
+ProtectSystem=strict
+CapabilityBoundingSet=
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX

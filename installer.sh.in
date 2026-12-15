@@ -1,0 +1,315 @@
+#!/usr/bin/env bash
+# VPN Gate - maintained installer. MIT license and original attribution in the payload.
+# This script does not need a remote installer or any pre-configured credentials.
+set -Eeuo pipefail
+export PATH=/usr/sbin:/usr/bin:/sbin:/bin LC_ALL=C.UTF-8
+umask 022
+die(){ echo "停止：$*" >&2; exit 1; }
+printf '%s\n' '━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━' '  VPN Gate 日韩网关  ·  零号协议：@linghaoxieyi' '  VPS 优惠雷达  https://vps.linghaolab.com/' '━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━'
+cmd=${1:-install}
+base=/opt/vpngate-gw
+sub=/opt/vpngate-sub
+state=/var/lib/vpngate-gw
+health=/var/lib/vpngate-health/ports.json
+unit=/etc/systemd/system
+revision=f030e459ca263a90eaf7a7e1e6778c79a80c4473
+hash=798912cbd19709af3851cfa774870c60750f6475d78dbf3379b56c68cd81ed6f
+work=
+cleanup(){ if [[ -n "$work" && "$work" == /var/tmp/vg-kit.?????????? && -d "$work" ]]; then rm -rf --one-file-system -- "$work"; fi; }
+trap cleanup EXIT
+trap 'echo "第 $LINENO 行执行失败。可用 status 查看服务，修复后重新运行。未打印任何密钥。" >&2' ERR
+case "$cmd" in
+ help|-h|--help) echo 'bash vpngate.sh [check|install|status|links|refresh|verify|notify|peer|ca|extract] [auto|manual] [可选公网IPv4]  可用 VG_PORTS 限定范围，VG_WEBROOT 复用站点验证，VG_DOMAIN 设置域名，VG_TLS=public 或 self。notify off / peer off 可停用可选功能。';exit 0;;
+ install|check|status|links|refresh|verify|notify|peer|ca|extract) ;;
+ *) die '未知选项。运行 bash vpngate.sh help';;
+esac
+unpack(){
+ work=$(mktemp -d /var/tmp/vg-kit.XXXXXXXXXX)
+ sed '1,/^# BEGIN_PAYLOAD$/d' "$0" | base64 -d >"$work/payload.tar.gz"
+ echo "@PAYLOAD_HASH@  $work/payload.tar.gz" | sha256sum -c --status - || die '安装文件损坏，请重新上传'
+ mkdir "$work/src"
+ tar --no-same-owner -xzf "$work/payload.tar.gz" -C "$work/src"
+}
+if [[ "$cmd" == extract ]]; then
+ unpack
+ [[ ! -e ./vpngate-source ]] || die 'vpngate-source 已存在'
+ cp -r "$work/src" ./vpngate-source
+ echo "已解包到 ./vpngate-source"
+ exit 0
+fi
+[[ $(id -u) = 0 ]] || die '请使用 root 或 sudo'
+[[ "$cmd" == check || -d /run/systemd/system ]] || die '需要 systemd'
+arch=amd64-compatible
+case "$(uname -m)" in
+ x86_64) ;;
+ aarch64|arm64) arch=arm64;hash=c905e5b269be631c0b0335ea23e26693d168f01ffc6bedcd818f6e7fa86fcf94;;
+ *) die '需要 x86_64 或 ARM64';;
+esac
+source /etc/os-release
+family=apt
+py=/usr/bin/python3
+case "$ID:$VERSION_ID" in
+  debian:12|debian:13|ubuntu:22.04|ubuntu:24.04|ubuntu:26.04) ;;
+  rocky:9*|almalinux:9*|centos:9*|rhel:9*|ol:9*) family=dnf;py=/usr/bin/python3.11;;
+  rocky:10*|almalinux:10*|centos:10*|rhel:10*|ol:10*|fedora:4[0-9]) family=dnf;;
+  *) die '系统不在兼容列表，请查看 README';;
+esac
+if [[ "$cmd" == install ]];then
+ command -v flock >/dev/null || die "需要 util-linux 提供的 flock 命令"
+ mkdir -p /run/lock
+ exec 9>/run/lock/vpngate-install.lock
+ flock -n 9 || die '已有安装任务正在执行'
+fi
+prereqs(){
+ if [[ "$family" == apt ]];then
+  export DEBIAN_FRONTEND=noninteractive
+  apt-get update -qq
+  apt-get install -y -qq --no-install-recommends ca-certificates curl iproute2 python3 python3-venv openssl logrotate tar gzip util-linux diffutils passwd procps
+ else
+  local pkgs=(ca-certificates iproute openssl logrotate procps-ng tar gzip util-linux diffutils shadow-utils python3)
+  if [[ "$py" == /usr/bin/python3.11 ]];then pkgs+=(python3.11 python3.11-pip);else pkgs+=(python3-pip);fi
+  command -v curl >/dev/null || pkgs+=(curl)
+  dnf -y install "${pkgs[@]}"
+ fi
+}
+if ! command -v python3 >/dev/null || ! command -v ip >/dev/null;then
+ [[ "$cmd" == install ]] || die '检查需要 Python 3 及 iproute，请先安装系统依赖'
+ echo '先安装 Python 和基础网络工具'
+ prereqs
+fi
+mode=${VG_MODE:-auto}
+if [[ "${2:-}" == auto || "${2:-}" == manual ]];then mode=$2;shift;fi
+[[ "$mode" == auto || "$mode" == manual ]] || die '可选 auto 或 manual'
+subport=8443
+for f in "$base" "$state" "$sub"; do [[ ! -L "$f" ]] || die "拒绝写入软链接 $f"; done
+managed=no
+if [[ -f "$base/REVISION" && "$(cat "$base/REVISION")" == "$revision" && -f "$unit/vpngate-gw.service" ]]; then managed=yes; fi
+if [[ "$managed" == yes && -f "$base/scripts/ports.py" ]];then subport=$(python3 -B "$base/scripts/ports.py" sub);fi
+ip=${2:-}
+if [[ "$cmd" == peer || "$cmd" == notify || "$cmd" == ca ]];then ip=;fi
+if [[ -z "$ip" && -f "$base/public.ip" ]];then ip=$(cat "$base/public.ip");fi
+if [[ -z "$ip" && -f "$unit/vpngate-harvest.service" ]];then ip=$(sed -nE 's/^ExecStart=.*--public-host ([0-9.]+).*/\1/p' "$unit/vpngate-harvest.service");fi
+if [[ -z "$ip" ]]; then ip=$(ip -4 route get 1.1.1.1 | awk '{for(i=1;i<=NF;i++) if($i=="src"){print $(i+1);exit}}');fi
+[[ "$ip" =~ ^[0-9]+\.[0-9]+\.[0-9]+\.[0-9]+$ ]] || die '未识别公网 IPv4，请在 install 后指定'
+if [[ -s "$base/public.ip" && "$ip" != "$(cat "$base/public.ip")" ]];then die '该安装已绑定其他 IP，拒绝覆盖';fi
+host="$ip"
+tls=public
+if [[ -s "$base/hostname" ]];then host=$(cat "$base/hostname");fi
+if [[ -s "$base/tls-mode" ]];then tls=$(cat "$base/tls-mode");fi
+if [[ "$cmd" == ca ]];then
+ [[ "$tls" == self ]] || die '当前使用公信证书，无需导入本地根证书'
+ echo '只导出 root.crt，绝不分享私钥。文件在 /opt/vpngate-sub/self/root.crt'
+ openssl x509 -in "$sub/self/root.crt" -noout -fingerprint -sha256 -enddate
+ exit 0
+fi
+if [[ "$cmd" == peer || "$cmd" == notify ]];then
+ [[ -f "$sub/peer.py" ]] || die '请先完成增强版安装'
+ [[ "$#" == 1 || ( "$#" == 2 && "$2" == off ) ]] || die '请使用 peer 或 notify，关闭时追加 off，勿将秘密写入命令行'
+ "$py" -B "$sub/peer.py" "$cmd" "${2:-on}" "$host"
+ if [[ "$cmd" == peer ]];then systemctl restart vpngate-sub.service;fi
+ exit 0
+fi
+if [[ "$cmd" == links ]]; then
+ [[ -s "$sub/token" ]] || die '未安装订阅服务'
+ echo "私密信息，请在结束录屏后查看。"
+ token=$(cat "$sub/token")
+ [[ "$token" =~ ^[0-9a-f]{48}$ ]] || die '令牌格式错误'
+ printf 'v2rayN / v2rayNG\nhttps://%s:%s/s/%s\nClash / Mihomo\nhttps://%s:%s/clash/%s\nShadowrocket\nhttps://%s:%s/rocket/%s\n' "$host" "$subport" "$token" "$host" "$subport" "$token" "$host" "$subport" "$token"
+ exit 0
+fi
+status(){
+ echo "订阅地址主机 $host   证书模式 $tls"
+ if [[ -s "$base/scripts/monitor.py" ]];then "$py" -I -B "$base/scripts/monitor.py" status;fi
+ if [[ -f "$base/scripts/ports.py" ]];then python3 -B "$base/scripts/ports.py" show;fi
+ for svc in vpngate-gw vpngate-sub vpngate-harvest.timer vpngate-check.timer vpngate-cert.timer;do
+   echo "$svc  $(systemctl is-active "$svc" || true)"
+ done
+ if [[ -f "$health" ]];then
+   python3 - "$health" "$sub/excluded" <<'PY'
+from pathlib import Path
+import sys,json,time
+d=json.loads(Path(sys.argv[1]).read_text())
+if abs(time.time()-d['time'])>420:raise SystemExit('检测结果已过期，订阅暂停，请查看 vpngate-check 日志')
+active=set(d['ports'])-set(map(int,Path(sys.argv[2]).read_text().split()))
+print('上次检查距今 %d 秒，健康且未排除的入口 %d 个'%(time.time()-d['time'],len(active)))
+PY
+ fi
+}
+verify(){
+ python3 - "$host" "$subport" "$tls" <<'PY'
+import sys,base64,urllib.request,ssl,re,pathlib,http.client
+token=pathlib.Path('/opt/vpngate-sub/token').read_text().strip()
+ctx=ssl.create_default_context(cafile="/opt/vpngate-sub/self/root.crt" if sys.argv[3]=="self" else None)
+sets=[]
+for mode in ['s','rocket','clash']:
+ c=http.client.HTTPSConnection('127.0.0.1',int(sys.argv[2]),timeout=10,context=ssl.create_default_context())
+ c._tunnel_host=None
+ try:
+  import socket
+  sock=socket.create_connection(('127.0.0.1',int(sys.argv[2])),10)
+  c.sock=ctx.wrap_socket(sock,server_hostname=sys.argv[1])
+  c.request('GET','/'+mode+'/'+token)
+  r=c.getresponse(); b=r.read()
+  if r.status!=200:raise ValueError()
+  if mode=='clash': ports=re.findall(rb'^    server: ([a-z0-9.-]+)\n    port: (\d+)$',b,re.M)
+  else:ports=re.findall(rb'@([a-z0-9.-]+):(\d+)#',base64.b64decode(b,validate=True))
+  assert len(ports)>0 and len(ports)==len(set(ports))
+  sets.append(set(ports));print(mode,'HTTPS OK',len(ports))
+ except Exception:raise SystemExit('订阅检查未通过，请检查证书、健康检测和订阅服务')
+ finally:c.close()
+assert sets[0]==sets[1]==sets[2]
+PY
+}
+case "$cmd" in
+ status) status;exit 0;;
+ verify) verify;exit 0;;
+ refresh) systemctl start vpngate-harvest.service; systemctl start vpngate-check.service; verify; exit 0;;
+esac
+echo "[1/5] 检查系统、端口、安装包与可用空间"
+unpack
+printf '系统 %s  公网 IPv4 %s\n' "$PRETTY_NAME" "$ip"
+[[ $(df -Pm /opt | awk 'END {print $4}') -ge 300 ]] || die '至少预留 300 MiB 空间'
+if [[ "$managed" == no ]];then
+ if [[ ! -f "$base/.installing" ]];then
+   for f in "$base" "$state" "$sub" "$unit"/vpngate-*.service "$unit"/vpngate-*.timer /etc/letsencrypt/live/vpngate-sub;do [[ ! -e "$f" ]] || die "已存在 $f，未覆盖"; done
+   ! getent passwd vpngate >/dev/null || die '账户 vpngate 已存在，请核对用途'
+ fi
+fi
+if [[ "$managed" == no && ! -s "$base/hostname" ]];then
+ domain=${VG_DOMAIN:-}
+ tls=${VG_TLS:-public}
+ if [[ "$#" == 0 && -t 0 && -z "${VG_DOMAIN:-}" ]];then
+   read -r -p '订阅主机（回车默认使用公网 IP，或输入已解析到本机的域名） ' domain
+ fi
+ if [[ -n "$domain" ]];then
+   host=$(python3 -B "$work/src/scripts/tls_local.py" validate "$domain" "$ip")
+   if [[ "$#" == 0 && -t 0 && -z "${VG_TLS:-}" ]];then
+     read -r -p '证书 1 自动申请公信证书（推荐） / 2 自签根证书并自动续签站点证书 ' certopt
+     case "$certopt" in 2) tls=self;; 1|'') tls=public;; *) die '请选择 1 或 2';; esac
+   fi
+ fi
+else
+ if [[ -n "${VG_DOMAIN:-}" && "$VG_DOMAIN" != "$host" ]];then die '已有安装，不能直接替换域名';fi
+ if [[ -n "${VG_TLS:-}" && "$VG_TLS" != "$tls" ]];then die '已有安装，不能直接替换证书模式';fi
+fi
+[[ "$tls" == public || ( "$tls" == self && "$host" != "$ip" ) ]] || die '自签模式需要域名。VG_TLS 可选 public 或 self'
+echo "订阅主机 $host    证书模式 $tls"
+acme=(--standalone)
+acme_mode=standalone
+if [[ -z "${VG_WEBROOT:-}" && -s "$base/webroot" ]];then VG_WEBROOT=$(cat "$base/webroot");fi
+if [[ -n "${VG_WEBROOT:-}" ]];then
+ [[ "$VG_WEBROOT" == /* && -d "$VG_WEBROOT" ]] || die 'VG_WEBROOT 必须为已有站点的绝对目录'
+ acme=(--webroot -w "$VG_WEBROOT")
+ acme_mode=webroot
+fi
+if [[ "$tls" == self ]];then
+ [[ "$acme_mode" != webroot ]] || die '自签不需要 VG_WEBROOT'
+ acme_mode=self
+fi
+if [[ "$managed" == yes || -s "$base/ports.json" ]];then
+ echo '发现现有网关，保留原入口和密钥'
+ if [[ -f "$base/scripts/ports.py" ]];then python3 -B "$base/scripts/ports.py" show;fi
+else
+ if [[ "$#" == 0 && -t 0 && -z "${VG_MODE:-}" ]];then
+   read -r -p '端口模式 1 自动（默认） / 2 手动：' choice
+   case "$choice" in 1|'') mode=auto;;2) mode=manual;;*) die '无效选项';;esac
+   if [[ -z "${VG_PORTS:-}" ]];then read -r -p '限制到已放行端口（例 8443,23000-23005，回车不限）：' VG_PORTS;fi
+ fi
+ echo '先分配订阅端口、日韩自动，再分配日本和韩国。手动模式非必选入口可输入 0 跳过。'
+ python3 -B "$work/src/scripts/ports.py" "$mode" "$work/ports.json" "${VG_PORTS:-}" "$acme_mode"
+ subport=$(python3 -c 'import json,sys;print(json.load(open(sys.argv[1]))["8443"])' "$work/ports.json")
+ echo '请在安全组及防火墙允许以上公网 TCP 端口。本机检测无法证明公网可达。'
+fi
+if command -v python3 >/dev/null;then
+ python3 - "$ip" <<'PY'
+import ipaddress,sys
+a=ipaddress.IPv4Address(sys.argv[1])
+if not a.is_global or a.is_multicast:raise SystemExit('需要公网 IPv4。如使用 NAT，请显式指定公网 IP 并转发所需端口')
+PY
+fi
+if [[ "$cmd" = check ]];then echo '本机检查通过。外部防火墙及网络连通性仍需实测。'; exit 0;fi
+if [[ "$managed" == yes && ! -e "$base/.installing" ]];then
+ echo '已部署。重复运行仅检查状态，不覆盖配置。'
+ status; verify; exit 0
+fi
+if [[ "$tls" == public ]];then
+ echo '安装会申请并自动续签 Let’s Encrypt 证书。请阅读 https://letsencrypt.org/repository/'
+ if [[ "${ACCEPT_LE_TOS:-}" != yes ]];then
+  read -r -p '同意协议并开始安装？[y/N] ' ok || exit 1
+  [[ "$ok" == y || "$ok" == Y ]] || exit 1
+ fi
+else
+ echo '自签模式使用独立的本地根证书。客户端必须信任此根；部分客户端无法使用。不要关闭证书校验。'
+ if [[ "${ACCEPT_LOCAL_CA:-}" != yes ]];then
+   read -r -p '确认使用本地 CA 并安装？[y/N] ' ok || exit 1
+   [[ "$ok" == y || "$ok" == Y ]] || exit 1
+ fi
+fi
+echo '[2/5] 安装运行依赖和已校验的 Mihomo'
+prereqs
+"$py" -c 'import sys; assert sys.version_info >= (3,10)' || die "运行时需要 Python 3.10 或更新版本"
+install -d -m 755 "$base" "$base/scripts" "$sub"
+touch "$base/.installing"
+if [[ "$acme_mode" == webroot ]]; then printf '%s\n' "$VG_WEBROOT" >"$base/webroot";fi
+if [[ -s "$work/ports.json" ]];then install -m644 "$work/ports.json" "$base/ports.json";fi
+echo "$ip" >"$base/public.ip"
+echo "$host" >"$base/hostname"
+echo "$tls" >"$base/tls-mode"
+getent passwd vpngate >/dev/null || useradd -r -d "$state" -s /usr/sbin/nologin -U vpngate
+install -d -m 700 -o vpngate -g vpngate "$state"
+curl -fLsS --retry 3 --max-time 180 -o "$work/core.gz" https://github.com/MetaCubeX/mihomo/releases/download/v1.19.35/mihomo-linux-$arch-v1.19.35.gz
+echo "$hash  $work/core.gz" | sha256sum -c --status - || die '内核校验不通过'
+gzip -dc "$work/core.gz" > "$work/core"
+install -m 755 "$work/core" "$base/mihomo"
+src="$work/src"
+install -m 644 "$src"/scripts/{ports,monitor,history_cache,harvest,build_clash,regional,check,entries}.py "$base/scripts/"
+install -m 644 "$src"/scripts/{ports,entries,serve,peer,monitor,tls_local}.py "$sub/"
+install -m 644 "$src"/{REVISION,LICENSE} "$base/"
+install -m 755 "$src"/{apply,repair}.sh "$base/"
+install -d -m755 /etc/logrotate.d
+install -m 644 "$src/units/vpngate-gw" /etc/logrotate.d/vpngate-gw
+for f in "$src"/units/vpngate-*.{service,timer};do sed "s/@PUBLIC_IP@/$ip/g;s/@SUB_HOST@/$host/g;s|/usr/bin/python3 |$py |g" "$f" > "$unit/$(basename "$f")";done
+install -d -m 755 "$unit/vpngate-harvest.service.d"
+install -m 644 "$src/units/apply.conf" "$unit/vpngate-harvest.service.d/"
+if [[ ! -s "$sub/token" ]];then (umask 077; openssl rand -hex 24 > "$sub/token");fi
+touch "$sub/excluded"
+(umask 077; touch "$sub/peer" "$sub/webhook.json")
+python3 - <<'PY'
+import os,json,grp,secrets,pathlib
+p=pathlib.Path('/var/lib/vpngate-gw/extra.json')
+if not p.exists():
+ os.umask(0o077)
+ p.write_text(json.dumps([dict(cc=cc,i=i,port=base+i,password=secrets.token_urlsafe(24)) for base,cc in [(21400,'JP'),(21500,'KR')] for i in range(1,8)]))
+ os.chown(p,0,grp.getgrnam('vpngate').gr_gid)
+ os.chmod(p,0o640)
+PY
+if [[ "$tls" == self ]];then
+ echo '[3/5] 创建本地根及域名证书，启动续签管理'
+ "$py" -B "$sub/tls_local.py" init
+ sed -i "s|/etc/letsencrypt/live/vpngate-sub/|$sub/self/|g" "$unit/vpngate-sub.service"
+ sed -i "s|^ExecStart=.*|ExecStart=$py -B $sub/tls_local.py renew|" "$unit/vpngate-cert.service"
+ echo '请使用 bash vpngate.sh ca 查看根证书指纹，先核对再信任'
+else
+ subject=(--preferred-profile shortlived --ip-address "$ip")
+ if [[ "$host" != "$ip" ]];then subject=(-d "$host");fi
+echo '[3/5] 签发 HTTPS 证书。请确保公网可访问 TCP 80'
+"$py" -m venv "$sub/acme"
+"$sub/acme/bin/python" -m pip install --disable-pip-version-check -q --only-binary=:all: --no-cache-dir 'certbot==5.11.0'
+"$sub/acme/bin/certbot" certonly "${acme[@]}" --non-interactive --register-unsafely-without-email --agree-tos "${subject[@]}" --cert-name vpngate-sub --keep-until-expiring --key-type ecdsa
+fi
+if [[ ! "$0" -ef "$base/vpngate.sh" ]];then install -m755 "$0" "$base/vpngate.sh";fi
+systemctl daemon-reload
+if command -v systemd-analyze >/dev/null;then systemd-analyze verify "$unit"/vpngate-*.{service,timer};fi
+echo '[4/5] 筛选日本、韩国节点并核验出口，通常需要数分钟'
+systemctl start vpngate-harvest.service || die "筛选失败。检查 VPN Gate 网络和日志，稍后重跑即可"
+systemctl enable --now vpngate-gw.service
+systemctl start vpngate-check.service
+echo '[5/5] 启动订阅、自动刷新及证书续期，验证三种订阅'
+systemctl enable --now vpngate-sub.service vpngate-harvest.timer vpngate-cert.timer vpngate-check.timer
+sleep 2
+verify
+rm -f -- "$base/.installing"
+status
+echo '完成。停止录屏后执行 bash vpngate.sh links 查看私密链接。'
+exit 0
+# BEGIN_PAYLOAD
