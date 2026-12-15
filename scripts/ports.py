@@ -47,7 +47,7 @@ def choose(mode,ask=input,spec='',webroot=False):
             for s in tmp:s.close()
             return False
     try:
-        if not webroot and not reserve(80,80):raise SystemExit('TCP 80 已占用。签发和续期 IP 证书需要公网 TCP 80，请先处理已有服务。')
+        if not webroot and not reserve(80,80):raise SystemExit('TCP 80 已占用。公信证书需要用它验证。已有网站请参考 README 中的 VG_WEBROOT 用法。')
         m={}
         pool=iter(n for n in range(22000,32000) if n not in SLOTS)
         for k in [8443,443,2053,2054,*[base+i for i in range(1,8) for base in (21400,21500)],7890,1053]:
@@ -80,11 +80,15 @@ def show(m,mode=''):
     if not mode:
         modefile=FILE.parent/'tls-mode'
         mode=modefile.read_text().strip() if modefile.is_file() else 'public'
-    print('自签免用 TCP 80。' if mode=='self' else '公网 TCP 80 用于证书签发与续期。','HTTPS 订阅端口',m[8443])
-    print('代理 TCP 端口',','.join(str(m[k]) for k in PUBLIC if m[k]))
-    for k in PUBLIC:
-        if m[k]:print(f'  {label(k):14} {m[k]}')
-    print('仅本机使用，勿放行',m[7890],m[1053])
+    if mode=='self':print('  自签模式无需开放 80')
+    print('公网 TCP 端口')
+    if mode!='self':print('  证书签发和续期    80')
+    print('  HTTPS 订阅       ',m[8443])
+    print('  日韩自动         ',m[443])
+    for name,slots in [('日本',[2053,*range(21401,21408)]),('韩国',[2054,*range(21501,21508)])]:
+        ports=[str(m[k]) for k in slots if m[k]]
+        if ports:print('  '+name+'              '+', '.join(ports))
+    print('仅本机使用，请勿对外开放',m[7890],m[1053])
 if __name__=='__main__':
     op=sys.argv[1]
     if op in ('auto','manual'):

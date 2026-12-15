@@ -5,8 +5,14 @@ set -Eeuo pipefail
 export PATH=/usr/sbin:/usr/bin:/sbin:/bin LC_ALL=C.UTF-8
 umask 022
 die(){ echo "停止：$*" >&2; exit 1; }
-printf '%s\n' '━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━' '  VPN Gate 日韩网关  ·  零号协议：@linghaoxieyi' '  VPS 优惠雷达  https://vps.linghaolab.com/' '━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━'
 cmd=${1:-install}
+case "$cmd" in
+ install|help|-h|--help|status)
+   printf '%s\n' 'VPN Gate 日韩网关' \
+     '  零号协议（@linghaoxieyi）基于 erick-hj010/vpngate-auto-sub 二次开发' \
+     '  选机参考 · VPS 优惠雷达  https://vps.linghaolab.com/' ''
+   ;;
+esac
 base=/opt/vpngate-gw
 sub=/opt/vpngate-sub
 state=/var/lib/vpngate-gw
@@ -19,7 +25,29 @@ cleanup(){ if [[ -n "$work" && "$work" == /var/tmp/vg-kit.?????????? && -d "$wor
 trap cleanup EXIT
 trap 'echo "第 $LINENO 行执行失败。可用 status 查看服务，修复后重新运行。未打印任何密钥。" >&2' ERR
 case "$cmd" in
- help|-h|--help) echo 'bash vpngate.sh [check|install|status|links|refresh|verify|notify|peer|ca|extract] [auto|manual] [可选公网IPv4]  可用 VG_PORTS 限定范围，VG_WEBROOT 复用站点验证，VG_DOMAIN 设置域名，VG_TLS=public 或 self。notify off / peer off 可停用可选功能。';exit 0;;
+ help|-h|--help)
+   cat <<'HELP'
+第一次安装
+  bash vpngate.sh          跟随提示选择地址和端口，默认使用公网 IPv4
+  bash vpngate.sh check    只预检系统和端口，不安装服务
+
+安装后，在脚本所在目录运行
+  bash vpngate.sh status   查看服务、端口和可用入口数
+  bash vpngate.sh verify   在本机检查三种订阅
+  bash vpngate.sh links    查看私密订阅链接，请先停止录屏
+  bash vpngate.sh refresh  立即重新筛选节点
+
+其他用法
+  bash vpngate.sh install [auto|manual] [公网IPv4]
+  bash vpngate.sh check [auto|manual] [公网IPv4]
+  bash vpngate.sh notify [off]   设置或关闭故障通知
+  bash vpngate.sh peer [off]     添加或停用备用 VPS
+  bash vpngate.sh ca             核对本地根证书指纹
+  bash vpngate.sh extract        解包查看源码
+  VG_PORTS 限定端口，VG_WEBROOT 指定网站目录，VG_DOMAIN 指定域名。
+  VG_TLS=public 使用公信证书，VG_TLS=self 需域名并手动信任本地根证书。
+HELP
+   exit 0;;
  install|check|status|links|refresh|verify|notify|peer|ca|extract) ;;
  *) die '未知选项。运行 bash vpngate.sh help';;
 esac
@@ -37,7 +65,7 @@ if [[ "$cmd" == extract ]]; then
  echo "已解包到 ./vpngate-source"
  exit 0
 fi
-[[ $(id -u) = 0 ]] || die '请使用 root 或 sudo'
+[[ $(id -u) = 0 ]] || die '需要管理员权限。请以 root 登录，或在命令前加 sudo。'
 [[ "$cmd" == check || -d /run/systemd/system ]] || die '需要 systemd'
 arch=amd64-compatible
 case "$(uname -m)" in
@@ -111,7 +139,7 @@ if [[ "$cmd" == peer || "$cmd" == notify ]];then
 fi
 if [[ "$cmd" == links ]]; then
  [[ -s "$sub/token" ]] || die '未安装订阅服务'
- echo "私密信息，请在结束录屏后查看。"
+ echo "只复制与你的客户端对应的一行 https 链接。请勿分享或截图。"
  token=$(cat "$sub/token")
  [[ "$token" =~ ^[0-9a-f]{48}$ ]] || die '令牌格式错误'
  printf 'v2rayN / v2rayNG\nhttps://%s:%s/s/%s\nClash / Mihomo\nhttps://%s:%s/clash/%s\nShadowrocket\nhttps://%s:%s/rocket/%s\n' "$host" "$subport" "$token" "$host" "$subport" "$token" "$host" "$subport" "$token"
@@ -179,12 +207,15 @@ if [[ "$managed" == no && ! -s "$base/hostname" ]];then
  domain=${VG_DOMAIN:-}
  tls=${VG_TLS:-public}
  if [[ "$#" == 0 && -t 0 && -z "${VG_DOMAIN:-}" ]];then
-   read -r -p '订阅主机（回车默认使用公网 IP，或输入已解析到本机的域名） ' domain
+   echo '没有域名也能用。若使用域名，请先将它解析到上面的 IP。'
+   read -r -p "订阅地址 [回车使用 $ip，或输入域名] " domain
  fi
  if [[ -n "$domain" ]];then
    host=$(python3 -B "$work/src/scripts/tls_local.py" validate "$domain" "$ip")
    if [[ "$#" == 0 && -t 0 && -z "${VG_TLS:-}" ]];then
-     read -r -p '证书 1 自动申请公信证书（推荐） / 2 自签根证书并自动续签站点证书 ' certopt
+     echo '1  自动申请公信证书，需开放 TCP 80（推荐）'
+     echo '2  使用自签证书，需在每台设备上信任本地根证书'
+     read -r -p '证书类型 [回车选 1] ' certopt
      case "$certopt" in 2) tls=self;; 1|'') tls=public;; *) die '请选择 1 或 2';; esac
    fi
  fi
@@ -211,14 +242,20 @@ if [[ "$managed" == yes || -s "$base/ports.json" ]];then
  if [[ -f "$base/scripts/ports.py" ]];then python3 -B "$base/scripts/ports.py" show;fi
 else
  if [[ "$#" == 0 && -t 0 && -z "${VG_MODE:-}" ]];then
-   read -r -p '端口模式 1 自动（默认） / 2 手动：' choice
+   read -r -p '端口模式 [回车或 1 自动分配，2 逐个指定] ' choice
    case "$choice" in 1|'') mode=auto;;2) mode=manual;;*) die '无效选项';;esac
-   if [[ -z "${VG_PORTS:-}" ]];then read -r -p '限制到已放行端口（例 8443,23000-23005，回车不限）：' VG_PORTS;fi
+   if [[ -z "${VG_PORTS:-}" ]];then
+     echo '能自行开放端口就直接回车。若只能用指定端口，请填写清单。'
+     read -r -p '端口清单 [回车不限，例如 8443,23001-23003] ' VG_PORTS
+   fi
  fi
- echo '先分配订阅端口、日韩自动，再分配日本和韩国。手动模式非必选入口可输入 0 跳过。'
+ if [[ "$mode" == manual ]];then
+   echo '订阅和日韩自动必填。其他入口输入 0 可跳过，回车采用默认值。'
+ fi
  python3 -B "$work/src/scripts/ports.py" "$mode" "$work/ports.json" "${VG_PORTS:-}" "$acme_mode"
  subport=$(python3 -c 'import json,sys;print(json.load(open(sys.argv[1]))["8443"])' "$work/ports.json")
- echo '请在安全组及防火墙允许以上公网 TCP 端口。本机检测无法证明公网可达。'
+ echo '请在云安全组和系统防火墙中放行上面的公网 TCP 端口。'
+ echo '脚本只检查本机占用情况，不修改防火墙。请保留 SSH 规则。'
 fi
 if command -v python3 >/dev/null;then
  python3 - "$ip" <<'PY'
@@ -235,14 +272,14 @@ fi
 if [[ "$tls" == public ]];then
  echo '安装会申请并自动续签 Let’s Encrypt 证书。请阅读 https://letsencrypt.org/repository/'
  if [[ "${ACCEPT_LE_TOS:-}" != yes ]];then
-  read -r -p '同意协议并开始安装？[y/N] ' ok || exit 1
-  [[ "$ok" == y || "$ok" == Y ]] || exit 1
+  read -r -p '端口已放行并同意协议？[输入 y 安装，回车取消] ' ok || exit 1
+  [[ "$ok" == y || "$ok" == Y ]] || { echo '已取消。准备好后可重新运行脚本。'; exit 1; }
  fi
 else
- echo '自签模式使用独立的本地根证书。客户端必须信任此根；部分客户端无法使用。不要关闭证书校验。'
+ echo '自签模式会自动续签站点证书。部分客户端不信任本地根证书，请勿关闭证书校验。'
  if [[ "${ACCEPT_LOCAL_CA:-}" != yes ]];then
-   read -r -p '确认使用本地 CA 并安装？[y/N] ' ok || exit 1
-   [[ "$ok" == y || "$ok" == Y ]] || exit 1
+   read -r -p '确认使用本地根证书？[输入 y 安装，回车取消] ' ok || exit 1
+   [[ "$ok" == y || "$ok" == Y ]] || { echo '已取消。准备好后可重新运行脚本。'; exit 1; }
  fi
 fi
 echo '[2/5] 安装运行依赖和已校验的 Mihomo'
@@ -310,6 +347,9 @@ sleep 2
 verify
 rm -f -- "$base/.installing"
 status
-echo '完成。停止录屏后执行 bash vpngate.sh links 查看私密链接。'
+echo '安装完成，三种订阅已通过本机检查。'
+echo '停止录屏和共享屏幕后，运行以下命令查看私密链接'
+echo '  bash /opt/vpngate-gw/vpngate.sh links'
+echo '在客户端导入对应链接并更新，先试用「日韩自动」。'
 exit 0
 # BEGIN_PAYLOAD

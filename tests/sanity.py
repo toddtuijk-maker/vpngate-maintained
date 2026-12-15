@@ -1,5 +1,7 @@
 """Offline regression tests. No subscription secrets or public network needed."""
 import json,sys,socket,tempfile,re,ast
+from contextlib import redirect_stdout
+from io import StringIO
 from pathlib import Path
 from unittest.mock import patch
 root=Path(__file__).resolve().parents[1]
@@ -21,6 +23,18 @@ manual=ports.choose('manual',lambda _:next(choices),webroot=True)
 assert [manual[k] for k in (8443,443,2053,2054)]==list(range(27001,27005))
 busy.close()
 print('Automatic, manual, invalid, occupied, repeated, restricted port tests passed')
+for mapping in [manual,m,{k:k for k in ports.SLOTS}]:
+    for tls in ('public','webroot','self'):
+        with redirect_stdout(StringIO()) as screen:
+            ports.show(mapping,tls)
+        public,local=screen.getvalue().split('公网 TCP 端口\n')[1].split('仅本机使用')
+        expected=[mapping[k] for k in [8443,*ports.PUBLIC] if mapping[k]]
+        if tls!='self':expected.append(80)
+        assert sorted(map(int,re.findall(r'\d+',public)))==sorted(expected)
+        assert list(map(int,re.findall(r'\d+',local)))==[mapping[7890],mapping[1053]]
+        for k,country in [(2053,'日本'),(2054,'韩国')]:
+            assert re.search(rf'{country}\s+{mapping[k]}\b',public)
+print('Public and local port summaries, webroot and self-signed modes passed')
 with tempfile.TemporaryDirectory() as temp:
     t=Path(temp)
     extra=[dict(cc=cc,i=i,port=off+i,password='Q'*32) for off,cc in [(21400,'JP'),(21500,'KR')] for i in range(1,8)]
