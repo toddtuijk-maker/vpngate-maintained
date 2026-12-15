@@ -1,48 +1,41 @@
 # VPN Gate 日韩网关
 
-在自己的 Linux VPS 上安装一次，用 v2rayN、Clash 或小火箭订阅日韩线路。网关会定期检测、筛选线路，掉线时尝试切换备用。
+在 Linux VPS 上搭建日韩网关，用 v2rayN、Clash 或小火箭订阅。网关会自动检测线路，掉线时尝试切换备用。
 
 基于 [erick-hj010/vpngate-auto-sub](https://github.com/erick-hj010/vpngate-auto-sub) 二次开发。[查看本版改进](#和原项目相比改了什么)
 
-## 安装前准备
+## 安装方式二选一
 
-- 一台有公网 IPv4、运行 systemd 的 Linux VPS。推荐 Debian 13、2 GB 内存、1 GB 可用空间。选机可参考 [VPS 优惠雷达](https://vps.linghaolab.com/)。
-- 用 FinalShell 等工具以 `root` 登录 VPS。默认无需域名，需开放 TCP 80 用于证书签发和续期。[已有网站或想用域名？](ADVANCED.md#端口怎么选)
+准备一台带公网 IPv4 和 systemd 的 Linux VPS。推荐 Debian 13、2 GB 内存、1 GB 可用空间。默认无需域名，需要公网 TCP 80 签发和续签证书。选机可参考 [VPS 优惠雷达](https://vps.linghaolab.com/)。
 
-## 1. 下载脚本
+### 方式一　自己装，复制一条命令
 
-把下面整段复制到 VPS 终端运行。需要 `curl` 和 `sha256sum`。
-
-```bash
-repo=https://github.com/toddtuijk-maker/vpngate-maintained
-url="$repo/releases/download/v2026.12.15.1"
-sha=3ba52198b5e61ff4d8079f4724d3793cdbcdddf72da4e1ce228c1a634c538069
-dir=$(mktemp -d) && cd "$dir" &&
-curl -fL --retry 3 -o vpngate.sh "$url/vpngate.sh" &&
-echo "$sha  vpngate.sh" | sha256sum -c -
-```
-
-看到 `vpngate.sh: OK` 或「成功」再继续。也可[下载部署包](https://github.com/toddtuijk-maker/vpngate-maintained/releases/download/v2026.12.15.1/VPNGate-deploy.zip)，[手动上传并校验](ADVANCED.md#手动上传)。
-
-## 2. 跟着提示安装
-
-确认脚本内容后，在同一个终端运行下面的命令。
+用 FinalShell 等工具以 `root` 登录 VPS。确认信任本项目后，在 SSH 终端运行这条命令（需要 `curl`）。
 
 ```bash
-bash vpngate.sh
+curl -fsSL https://github.com/toddtuijk-maker/vpngate-maintained/releases/latest/download/install.sh | bash
 ```
 
-| 提示 | 怎么选 |
-| --- | --- |
-| 订阅地址 | 确认公网 IP 正确后回车。也可输入已解析到本机的域名。 |
-| 端口模式 | 回车自动避开占用。想逐个指定就输入 `2`。 |
-| 端口清单 | 能自行开放端口就回车。只允许部分端口时，填写实际清单，如 `8443,23001-23003`。 |
+脚本会下载并校验安装文件，自动识别 IP、选择空闲端口。**默认只需确认一次。**
 
-**先别急着按确认。** 在云服务商的安全组和系统防火墙中，放行屏幕上「公网 TCP 端口」列出的号码。保留 SSH 规则，不要开放「仅本机使用」的端口。脚本不会替你修改防火墙。
+1. 在云安全组和系统防火墙放行列出的「公网 TCP 端口」。保留 SSH 规则，不开放「仅本机使用」的端口。脚本不会修改防火墙。
+2. 核对 IP 和端口，阅读并同意 [Let’s Encrypt 协议](https://letsencrypt.org/repository/) 后输入 `y` 并回车。需要域名或指定端口就输入 `c`，直接回车取消。
 
-阅读并同意 [Let’s Encrypt 协议](https://letsencrypt.org/repository/) 后输入 `y` 并回车。首次筛选需要几分钟，看到「安装完成」后继续。
+[已有网站或 80 被占用](ADVANCED.md#端口怎么选) · [手动上传安装包](ADVANCED.md#手动上传)
 
-## 3. 导入订阅
+### 方式二　让 AI 装，复制一句话
+
+让能操作目标 VPS 的 AI 助手执行下面这句话。无需先安装技能，也不要把密码或私钥发到聊天里。
+
+> 请按 https://github.com/toddtuijk-maker/vpngate-maintained/blob/main/skills/vpngate-maintained/SKILL.md 的步骤，在我指定的 VPS 上安装日韩网关。先预检并列出要放行的端口，等我确认后安装，再检查三种订阅。不要在聊天里显示私密链接。
+
+经常使用时，也可以在运行 AI 的电脑上用 `npx` 添加[这项技能](skills/vpngate-maintained/SKILL.md)，再让助手部署。此命令只添加技能。
+
+```bash
+npx skills add toddtuijk-maker/vpngate-maintained
+```
+
+## 导入订阅
 
 **先停止录屏和屏幕共享。** 运行下面的命令，只复制自己客户端名称下的完整链接。链接含访问凭据，请勿分享。
 
@@ -64,7 +57,7 @@ bash /opt/vpngate-gw/vpngate.sh links
 
 | 改进 | 使用时有什么不同 |
 | --- | --- |
-| 安装和端口 | 一个脚本装好依赖和定时任务。端口可自动选、限定范围或逐个填。 |
+| 安装和端口 | 可用一条命令或请 AI 部署，自动装好依赖和定时任务。端口可自动选、限定范围或逐个填。 |
 | 更多入口 | 从默认 3 个扩展到单台最多 17 个。日本、韩国各 8 个，另有 1 个日韩自动。 |
 | 同国切换 | 原先固定入口绑定一个节点。现在日本只换日本，韩国只换韩国。IP 可能变，同国线路全断时暂停。 |
 | 检测和恢复 | 实测网页访问，核对出口、去掉重复 IP。故障时加快检查，名单获取失败时重测近 48 小时的稳定候选。 |

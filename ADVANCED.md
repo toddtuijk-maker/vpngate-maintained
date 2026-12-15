@@ -9,11 +9,33 @@
 - 需要监控或备用服务器时，按需开启 [故障通知](#可选故障通知) 或 [双 VPS 容灾](#可选双-vps-容灾)。
 - 排查问题可直接查看 [日常运维](#日常运维) 和 [兼容性和开发](#兼容性和开发)。
 
+## 快捷安装的其他用法
+
+在 VPS 的 SSH 终端中使用。下面两条命令按需选一条。
+
+```bash
+# 只预检，不安装。需要已有 Python 3 和 iproute
+curl -fsSL https://github.com/toddtuijk-maker/vpngate-maintained/releases/latest/download/install.sh | bash -s -- check
+
+# 直接打开自定义向导。适合域名自签、端口受限或已知 80 被占用的情况
+curl -fsSL https://github.com/toddtuijk-maker/vpngate-maintained/releases/latest/download/install.sh | bash -s -- custom
+```
+
+快捷命令会直接运行 GitHub 最新发布的 [启动脚本](install.sh)。它会在临时目录下载对应版本的 `vpngate.sh`，比对内置 SHA-256，成功后才运行安装文件。此校验依赖你对启动脚本的信任。如需先审阅或固定版本，请手动下载。脚本结束时会清理临时目录，安装成功后可从 `/opt/vpngate-gw` 管理。
+
+新安装默认只问一次。输入 `c` 会重新进入自定义向导。若检测公网 IP 或端口时提前停止，可以直接用上面的自定义命令，或按下文指定公网 IP 和站点目录。系统缺少 Python 或 iproute 时，安装模式可能在端口预览前补齐基础依赖。
+
 ## 手动上传
 
 1. 在电脑上从 [发布页](https://github.com/toddtuijk-maker/vpngate-maintained/releases) 下载 `VPNGate-deploy.zip` 并解压。
 2. 用 FinalShell 等工具把同一包里的 `vpngate.sh` 和 `SHA256SUMS` 上传到服务器的空目录，保留 LF 换行。
-3. 在终端进入这个目录，运行 `sha256sum -c SHA256SUMS`。只有校验成功后才继续。核对脚本内容，再运行 `bash vpngate.sh`，按 [安装教程](README.md) 操作。
+3. 在终端进入这个目录，运行 `sha256sum -c SHA256SUMS`。校验成功并审阅脚本后，运行 `bash vpngate.sh` 快速安装，或用 `bash vpngate.sh custom` 自选域名、证书和端口。
+
+## 让 AI 协助安装
+
+将 [SKILL.md](skills/vpngate-maintained/SKILL.md) 发给能在目标 VPS 执行命令的助手即可。可选的 `npx skills add toddtuijk-maker/vpngate-maintained` 在运行助手的电脑上执行，需要 Node.js 和 npm，按工具提示选择助手和安装范围。安装技能后可说「用 vpngate-maintained 预检我指定的 VPS，确认后再安装」。
+
+AI 使用 `VG_PLAN=preview` 预检，安装时传回同一标识。脚本内容、系统版本、地址、端口分配或证书方案发生变化时会中止。此标识用于核对计划，仍需单独确认安装和证书协议。已部署机器先检查现有状态。
 
 ## 端口怎么选
 

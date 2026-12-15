@@ -6,6 +6,12 @@ export PATH=/usr/sbin:/usr/bin:/sbin:/bin LC_ALL=C.UTF-8
 umask 022
 die(){ echo "停止：$*" >&2; exit 1; }
 cmd=${1:-install}
+wizard=no
+if [[ "$cmd" == custom ]]; then
+ [[ $# == 1 && -t 0 ]] || die '自定义安装需要交互终端。请在 VPS 的 SSH 窗口运行 bash vpngate.sh custom'
+ wizard=yes
+ cmd=install
+fi
 case "$cmd" in
  install|help|-h|--help|status)
    printf '%s\n' 'VPN Gate 日韩网关' \
@@ -28,7 +34,8 @@ case "$cmd" in
  help|-h|--help)
    cat <<'HELP'
 第一次安装
-  bash vpngate.sh          跟随提示选择地址和端口，默认使用公网 IPv4
+  bash vpngate.sh          自动识别公网 IPv4 和空闲端口，确认后安装
+  bash vpngate.sh custom   自选域名、证书和端口
   bash vpngate.sh check    只预检系统和端口，不安装服务
 
 安装后，在脚本所在目录运行
@@ -100,7 +107,15 @@ prereqs(){
   dnf -y install "${pkgs[@]}"
  fi
 }
+if [[ -n "${VG_PLAN:-}" ]];then
+ if [[ "$cmd" == check ]];then
+   [[ "$VG_PLAN" == preview ]] || die '预检请设置 VG_PLAN=preview'
+ else
+   [[ "$cmd" == install && "$VG_PLAN" =~ ^[0-9a-f]{64}$ ]] || die '安装前请先获取有效的预检标识'
+ fi
+fi
 if ! command -v python3 >/dev/null || ! command -v ip >/dev/null;then
+ [[ -z "${VG_PLAN:-}" ]] || die '预检需要 Python 3 及 iproute，请先确认依赖'
  [[ "$cmd" == install ]] || die '检查需要 Python 3 及 iproute，请先安装系统依赖'
  echo '先安装 Python 和基础网络工具'
  prereqs
@@ -206,13 +221,13 @@ fi
 if [[ "$managed" == no && ! -s "$base/hostname" ]];then
  domain=${VG_DOMAIN:-}
  tls=${VG_TLS:-public}
- if [[ "$#" == 0 && -t 0 && -z "${VG_DOMAIN:-}" ]];then
+ if [[ "$wizard" == yes && -z "${VG_DOMAIN:-}" ]];then
    echo '没有域名也能用。若使用域名，请先将它解析到上面的 IP。'
    read -r -p "订阅地址 [回车使用 $ip，或输入域名] " domain
  fi
  if [[ -n "$domain" ]];then
    host=$(python3 -B "$work/src/scripts/tls_local.py" validate "$domain" "$ip")
-   if [[ "$#" == 0 && -t 0 && -z "${VG_TLS:-}" ]];then
+   if [[ "$wizard" == yes && -z "${VG_TLS:-}" ]];then
      echo '1  自动申请公信证书，需开放 TCP 80（推荐）'
      echo '2  使用自签证书，需在每台设备上信任本地根证书'
      read -r -p '证书类型 [回车选 1] ' certopt
@@ -241,7 +256,7 @@ if [[ "$managed" == yes || -s "$base/ports.json" ]];then
  echo '发现现有网关，保留原入口和密钥'
  if [[ -f "$base/scripts/ports.py" ]];then python3 -B "$base/scripts/ports.py" show;fi
 else
- if [[ "$#" == 0 && -t 0 && -z "${VG_MODE:-}" ]];then
+ if [[ "$wizard" == yes && -z "${VG_MODE:-}" ]];then
    read -r -p '端口模式 [回车或 1 自动分配，2 逐个指定] ' choice
    case "$choice" in 1|'') mode=auto;;2) mode=manual;;*) die '无效选项';;esac
    if [[ -z "${VG_PORTS:-}" ]];then
@@ -264,6 +279,18 @@ a=ipaddress.IPv4Address(sys.argv[1])
 if not a.is_global or a.is_multicast:raise SystemExit('需要公网 IPv4。如使用 NAT，请显式指定公网 IP 并转发所需端口')
 PY
 fi
+if [[ -n "${VG_PLAN:-}" ]];then
+ [[ -s "$work/ports.json" && ! -e "$base/.installing" ]] || die '已有网关或未完成的安装，请先检查现有状态'
+ plan=$({
+   printf '%s\0' "$ip" "$host" "$tls" "$acme_mode" "${VG_WEBROOT:-}" "$arch" "$ID" "$VERSION_ID"
+   cat "$work/ports.json" "$0"
+ } | sha256sum | cut -d ' ' -f 1)
+ if [[ "$cmd" == check ]];then
+   printf 'VG_PLAN=%s\n' "$plan"
+ else
+   [[ "$VG_PLAN" == "$plan" ]] || die '安装方案已变化，请重新预检并确认地址、证书和端口'
+ fi
+fi
 if [[ "$cmd" = check ]];then echo '本机检查通过。外部防火墙及网络连通性仍需实测。'; exit 0;fi
 if [[ "$managed" == yes && ! -e "$base/.installing" ]];then
  echo '已部署。重复运行仅检查状态，不覆盖配置。'
@@ -272,7 +299,17 @@ fi
 if [[ "$tls" == public ]];then
  echo '安装会申请并自动续签 Let’s Encrypt 证书。请阅读 https://letsencrypt.org/repository/'
  if [[ "${ACCEPT_LE_TOS:-}" != yes ]];then
-  read -r -p '端口已放行并同意协议？[输入 y 安装，回车取消] ' ok || exit 1
+  if [[ $# == 0 && -t 0 && "$managed" == no && ! -e "$base/.installing" ]];then
+   read -r -p '端口已放行并同意协议？[y 安装，c 自定义，回车取消] ' ok || exit 1
+   if [[ "$ok" == c || "$ok" == C ]];then
+     cleanup
+     work=
+     exec 9>&-
+     exec bash "$0" custom
+   fi
+  else
+   read -r -p '端口已放行并同意协议？[输入 y 安装，回车取消] ' ok || exit 1
+  fi
   [[ "$ok" == y || "$ok" == Y ]] || { echo '已取消。准备好后可重新运行脚本。'; exit 1; }
  fi
 else
