@@ -9,7 +9,15 @@
 - 需要监控或备用服务器时，按需开启 [故障通知](#可选故障通知) 或 [双 VPS 容灾](#可选双-vps-容灾)。
 - 排查问题可直接查看 [日常运维](#日常运维) 和 [兼容性和开发](#兼容性和开发)。
 
+## 手动上传
+
+1. 在电脑上从 [发布页](https://github.com/toddtuijk-maker/vpngate-maintained/releases) 下载 `VPNGate-deploy.zip` 并解压。
+2. 用 FinalShell 等工具把同一包里的 `vpngate.sh` 和 `SHA256SUMS` 上传到服务器的空目录，保留 LF 换行。
+3. 在终端进入这个目录，运行 `sha256sum -c SHA256SUMS`。只有校验成功后才继续。核对脚本内容，再运行 `bash vpngate.sh`，按 [安装教程](README.md) 操作。
+
 ## 端口怎么选
+
+准备使用域名？先看 [主机名和自动续签](#主机名和自动续签)。如果已有网站占用 80，请看本节的 `VG_WEBROOT` 示例。
 
 **能自行开放端口**时，使用自动模式并留空端口清单。脚本会先试下表的首选端口，冲突时换用其他空闲端口。请以屏幕上实际显示的号码为准。
 
@@ -82,6 +90,8 @@ VG_DOMAIN=sub.example.com VG_TLS=self bash vpngate.sh install auto
 
 ## 客户端自动更新
 
+三条订阅链接共用一个令牌，任何一条泄露都可能暴露所有入口。请勿公开链接、二维码和运行数据。用手机或电脑从外网实际连接测试，v2rayN 可用 `Ctrl+R` 测真实延迟，`Ctrl+T` 测速。Clash 配置默认使用 MATCH 规则。
+
 同一入口内的故障切换由 VPS 完成。客户端定时更新用于同步入口列表。不同版本的菜单位置会略有变化。
 
 - **v2rayN**　进入「订阅分组 → 订阅分组设置」，编辑这条订阅，确认分组已启用，在「自动更新间隔（分钟）」填 60，保存。回到目标分组，执行一次「更新当前订阅（不通过代理）」。只有在客户端无法直接访问订阅时才选代理更新。保持程序运行，下一周期核对更新时间。[项目界面字段](https://github.com/2dust/v2rayN/blob/master/v2rayN/ServiceLib/Resx/ResUI.zh-Hans.resx)
@@ -129,6 +139,8 @@ VG_DOMAIN=sub.example.com VG_TLS=self bash vpngate.sh install auto
 5. `bash vpngate.sh peer off` 停止本机合并并清除本机对端 URL。若双向设置，请在两边分别关闭。已有客户端可能缓存口令，禁用不能撤销已发出的凭据。
 
 ## 日常运维
+
+看到 HTTP 503 时，先保留客户端中的旧列表。检查可用入口数以及最近一次检测时间，确认网关服务和检测定时器都在运行。服务恢复后再更新订阅。
 
 ```bash
 cd /opt/vpngate-gw
