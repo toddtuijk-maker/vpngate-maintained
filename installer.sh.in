@@ -15,14 +15,31 @@ fi
 case "$cmd" in
  install|help|-h|--help|status)
    channel=https://www.youtube.com/@linghaoxieyi
-   echo 'VPN Gate 日韩网关'
-   if [[ -t 1 && ( -n "${WT_SESSION:-}" || "${TERM_PROGRAM:-}" =~ ^(iTerm.app|WezTerm|vscode)$ || "${TERM:-}" == xterm-kitty ) ]];then
-     printf '  \033]8;;%s\033\\零号协议\033]8;;\033\\ · YouTube\n' "$channel"
-   else
-     printf '  零号协议 · YouTube  %s\n' "$channel"
+   heading='' accent='' link='' reset='' top='' row='  ' bottom='  ' play=''
+   if [[ "$cmd" == install && -t 1 && -n "${TERM:-}" && "$TERM" != dumb && -z "${NO_COLOR:-}" ]];then
+     reset=$'\033[0m'
+     heading=$'\033[1;36m' accent=$'\033[1;33m' link=$'\033[36m'
+     rail=$'\033[1;34m' badge=$'\033[1;37;44m'
+     if [[ "$TERM" == *256color* || "${COLORTERM:-}" == truecolor ]];then
+       heading=$'\033[1;38;5;159m' accent=$'\033[1;38;5;222m' link=$'\033[38;5;117m'
+       rail=$'\033[38;5;75m' badge=$'\033[1;97;48;5;25m'
+     fi
+     # Use darker accents when the terminal reports a light background.
+     case "${COLORFGBG:-}" in
+       *';7'|*';15') heading=$'\033[34m' accent=$'\033[35m' link=$'\033[34m' rail=$'\033[34m' ;;
+     esac
+     top="${rail}╭─${reset} " row="${rail}│${reset}  " bottom="${rail}╰─${reset} "
+     play="${badge} ▶ ${reset} "
    fi
-   printf '%s\n' '  基于 erick-hj010/vpngate-auto-sub 二次开发' \
-     '  选机参考 · VPS 优惠雷达  https://vps.linghaolab.com/' ''
+   printf '%s%sVPN Gate 日韩网关%s\n' "$top" "$heading" "$reset"
+   printf '%s%s' "$row" "$play"
+   if [[ -t 1 && ( -n "${WT_SESSION:-}" || "${TERM_PROGRAM:-}" =~ ^(iTerm.app|WezTerm|vscode)$ || "${TERM:-}" == xterm-kitty ) ]];then
+     printf '%s\033]8;;%s\033\\零号协议\033]8;;\033\\%s · YouTube\n' "$accent" "$channel" "$reset"
+   else
+     printf '%s零号协议%s · YouTube  %s%s%s\n' "$accent" "$reset" "$link" "$channel" "$reset"
+   fi
+   printf '%s基于 %serick-hj010/vpngate-auto-sub%s 二次开发\n' "$row" "$link" "$reset"
+   printf '%s选机参考 · %sVPS 优惠雷达%s  %shttps://vps.linghaolab.com/%s\n\n' "$bottom" "$accent" "$reset" "$link" "$reset"
    ;;
 esac
 base=/opt/vpngate-gw
